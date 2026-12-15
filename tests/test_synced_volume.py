@@ -15,7 +15,8 @@ class SyncedVolumeTests(unittest.TestCase):
             root = Path(folder)
             module = root / 'Sailfish' / 'Silica'
             module.mkdir(parents=True)
-            (module / 'qmldir').write_text('module Sailfish.Silica\nSlider 1.0 Slider.qml\n')
+            (module / 'qmldir').write_text('module Sailfish.Silica\nSlider 1.0 Slider.qml\nsingleton Theme 1.0 Theme.qml\n')
+            (module / 'Theme.qml').write_text('pragma Singleton\nimport QtQuick 2.6\nQtObject { property real horizontalPageMargin: 20 }\n')
             (module / 'Slider.qml').write_text('''import QtQuick 2.6
 Item {
  property real value: 0
@@ -41,6 +42,8 @@ Item {
  property var sent: []
  SyncedVolumeSlider {
    id: slider
+   width: 440
+   height: 80
    reportedVolume: harness.reported
    volumeKnown: harness.known
    outputToken: harness.output
@@ -57,17 +60,19 @@ Item {
        check(slider.value === 100, "initial phone gain")
        output = "cast:1"; reported = .2
        check(slider.value === 20 && sent.length === 0, "100 to 20 without command")
-       slider.pressed(); slider.released()
-       check(sent.length === 0, "touch unchanged handle sends nothing")
-       slider.pressed(); slider.value = 25; slider.released()
+       slider.beginGesture(400); slider.finishGesture(400)
+       check(sent.length === 0 && slider.value === 20, "tap far from handle sends nothing")
+       slider.beginGesture(100); slider.finishGesture(103)
+       check(sent.length === 0 && slider.value === 20, "touch jitter sends nothing")
+       slider.beginGesture(100); slider.moveGesture(120); slider.finishGesture(120)
        check(sent.length === 1 && sent[0] === .25, "one intentional command")
        reported = .25
        check(slider.value === 25, "ack restores reported gain")
        reported = .35
        check(slider.value === 35 && sent.length === 1, "external change after manual write")
-       slider.pressed(); slider.value = 99
+       slider.beginGesture(50); slider.moveGesture(400)
        available = false; output = "group:2"; reported = .15; available = true
-       slider.released()
+       slider.finishGesture(400)
        check(slider.value === 15 && sent.length === 1, "old gesture cannot change group")
        known = false
        check(!slider.enabled && slider.valueText === "—", "unknown is not 100")
