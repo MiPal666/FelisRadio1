@@ -1,11 +1,20 @@
 """Bounded ICY samples: audio is never proxied through the phone to Cast."""
 import re
 import time
+import unicodedata
 import urllib.request
 from threading import Event, Thread
 
 STREAM_URL = 'https://stream.rcs.revma.com/stk8hrvb938uv'
 STREAM_MIME = 'audio/aac'
+
+
+def clean_display_text(value, limit=512):
+    """Keep external names single-line and remove control/bidi overrides."""
+    value = ''.join(' ' if char.isspace() else char for char in str(value))
+    value = ''.join(char for char in value
+                    if unicodedata.category(char) not in ('Cc', 'Cf'))
+    return ' '.join(value.split())[:limit].strip()
 
 
 def parse_title(payload):
@@ -15,7 +24,7 @@ def parse_title(payload):
     except UnicodeDecodeError:
         text = payload.decode('cp1250', errors='replace')
     match = re.search(r"(?:^|;)\s*StreamTitle='(.*?)';(?=\s*(?:[A-Za-z][A-Za-z0-9]*=|$))", text, re.S | re.I)
-    return match.group(1).strip() if match else ''
+    return clean_display_text(match.group(1)) if match else ''
 
 
 def read_exact(response, size, cancelled, deadline):
