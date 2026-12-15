@@ -76,11 +76,11 @@ Item {
        check(slider.value === 15 && sent.length === 1, "old gesture cannot change group")
        known = false
        check(!slider.enabled && slider.valueText === "—", "unknown is not 100")
-       slider.pressed(); slider.value = 100; slider.released()
+       slider.beginGesture(0); slider.moveGesture(400); slider.finishGesture(400)
        check(sent.length === 1, "unknown output cannot receive command")
        reported = 0; known = true
        check(slider.enabled && slider.value === 0, "actual zero remains valid")
-       slider.pressed(); slider.value = 60; slider.canceled(); slider.released()
+       slider.beginGesture(0); slider.moveGesture(240); slider.cancelGesture(); slider.finishGesture(240)
        check(slider.value === 0 && sent.length === 1, "cancel sends nothing")
        output = "phone:3"; reported = 1
        check(slider.value === 100 && sent.length === 1, "phone gain restored")
