@@ -41,7 +41,9 @@ Item {
     property real localNetworkChangedAt: 0
     property real localVolume: 1.0
     property bool localMuted: false
-    property real castVolume: 1
+    property real castVolume: 0
+    property bool castVolumeKnown: false
+    readonly property bool volumeKnown: !castSelected || castVolumeKnown
     property bool castMuted: false
     property string castState: "IDLE"
     readonly property bool playing: castSelected ? castState === "PLAYING" : audio.playbackState === Audio.PlayingState
@@ -283,13 +285,13 @@ Item {
         else invoke("select", [id, song(), switchRequest])
     }
     function setVolume(value) {
-        if (!ready || !isFinite(value)) return
+        if (!ready || switching || disconnected || !volumeKnown || !isFinite(value)) return
         value = Math.max(0, Math.min(1, value))
         if (castSelected) invoke("command", ["volume", value])
         else localVolume = value
     }
     function setMuted(value) {
-        if (!ready) return
+        if (!ready || switching || disconnected) return
         if (castSelected) invoke("command", ["mute", value])
         else localMuted = value
     }
@@ -384,7 +386,8 @@ Item {
                     backend.traceCast("output_selected.ignored", data)
                     return
                 }
-                if (typeof data.volume === "number") backend.castVolume = data.volume
+                backend.castVolumeKnown = typeof data.volume === "number" && isFinite(data.volume) && data.volume >= 0 && data.volume <= 1
+                backend.castVolume = backend.castVolumeKnown ? data.volume : 0
                 if (typeof data.muted === "boolean") backend.castMuted = data.muted
                 backend.castSelected = true
                 backend.deviceId = data.deviceId
@@ -455,8 +458,10 @@ Item {
                     backend.traceCast("cast_status.received", data)
                 }
                 if (!backend.castSelected || data.deviceId !== backend.deviceId) return
-                backend.castVolume = data.volume
-                backend.castMuted = data.muted
+                if (backend.switching || backend.disconnected) return
+                backend.castVolumeKnown = typeof data.volume === "number" && isFinite(data.volume) && data.volume >= 0 && data.volume <= 1
+                if (backend.castVolumeKnown) backend.castVolume = data.volume
+                if (typeof data.muted === "boolean") backend.castMuted = data.muted
                 if (data.request !== backend.request || backend.switching || backend.castLoading || !backend.wanted) return
                 backend.castState = data.state
                 backend.buffering = data.state === "BUFFERING"

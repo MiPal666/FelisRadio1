@@ -69,16 +69,14 @@ Page {
             Column {
                 width: parent.width
                 spacing: 0
-                Slider {
+                SyncedVolumeSlider {
                     width: parent.width
                     label: qsTr("Volume · ") + backend.outputName
-                    minimumValue: 0
-                    maximumValue: 1
-                    stepSize: 0.01
-                    value: backend.volume
-                    valueText: Math.round(value * 100) + " %"
-                    enabled: backend.ready && !backend.switching && !backend.disconnected
-                    onSliderValueChanged: if (down) backend.setVolume(sliderValue)
+                    reportedVolume: backend.volume
+                    volumeKnown: backend.volumeKnown
+                    outputToken: backend.deviceId + ":" + backend.switchRequest
+                    enabled: backend.ready && !backend.switching && !backend.disconnected && volumeKnown
+                    onVolumeRequested: backend.setVolume(level)
                 }
                 TextSwitch {
                     width: parent.width

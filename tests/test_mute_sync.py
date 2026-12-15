@@ -38,6 +38,7 @@ Item {
      if(typeof radio.children[i].setHandler==='function') bridge=radio.children[i];
    radio.start();check(!radio.muted && !muteSwitch.checked,'phone initially unmuted');
    selected(bridge,'cast1',false,1);
+   check(radio.volumeKnown && radio.volume===0.4,'confirmed receiver gain');
    muteSwitch.clicked();
    bridge.handlers.cast_status({request:radio.request,deviceId:'cast1',volume:0.4,muted:true,state:'PLAYING',hasSource:true});
    check(radio.muted && muteSwitch.checked,'cast1 mute confirmed');
@@ -59,6 +60,12 @@ Item {
    radio.switching=true;radio.switchRequest=5;bridge.handlers.local_selected({request:5});
    check(radio.localMuted && muteSwitch.checked,'return to muted phone');
    muteSwitch.clicked();check(!radio.localMuted && !muteSwitch.checked,'phone unmute matches switch');
+   radio.switching=true;radio.switchRequest=6;
+   bridge.handlers.output_selected({request:6,deviceId:'unknown',name:'unknown',active:true,state:'PLAYING'});
+   check(!radio.volumeKnown,'missing volume must not reuse phone or cast gain');
+   radio.setVolume(0.99);
+   bridge.handlers.cast_status({request:radio.request,deviceId:'unknown',volume:0,muted:false,state:'PLAYING',hasSource:true});
+   check(radio.volumeKnown && radio.volume===0,'zero is a confirmed level');
    console.warn('MUTE_SYNC_DONE');radio.stop();Qt.quit();
  }}
 }
@@ -70,5 +77,6 @@ Item {
         for marker in ('ASSERTION_FAILED','ReferenceError','TypeError','Binding loop'):
             self.assertNotIn(marker,log)
         self.assertIn('MUTE_SYNC_DONE',log)
+        self.assertNotIn('controller.command ["volume",0.99]',log)
         self.assertIn('felisradio1.controller.command ["mute",false]',log)
         self.assertGreaterEqual(log.count('felisradio1.controller.command ["mute",true]'),2)
