@@ -57,6 +57,7 @@ Item {
             model: choices
             MenuItem {
                 text: model.title
+                textFormat: Text.PlainText
                 enabled: model.available
                 onClicked: choice.chosen(model.optionKey)
             }
