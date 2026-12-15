@@ -8,7 +8,7 @@ from threading import Event, RLock, Thread
 from time import monotonic
 import math
 from .audio import PreparationCancelled
-from .cast_discovery import CastDiscovery
+from .cast_discovery import CastDiscovery, display_device_name
 from .cast_transport import CastOutput
 from .cast_diagnostics import record, record_failure
 
@@ -143,7 +143,7 @@ class CastManager:
                 with self.lock:
                     if not self._current(revision,cancel):raise PreparationCancelled()
                     self.stage=dict(output=target,stream=stream,song=dict(song),device_id=device_id,
-                                    name=str(raw.cast_info.friendly_name or 'Cast'),revision=revision,cancel=cancel,request=request)
+                                    name=display_device_name(raw.cast_info.friendly_name or 'Cast') or 'Cast',revision=revision,cancel=cancel,request=request)
                     target=None
                 record('select.prepared')
                 self._emit('cast_candidate',dict(request=request))
