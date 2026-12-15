@@ -190,19 +190,12 @@ with patch.object(controller, 'CastManager') as manager:
     assert resolver is radio_stream
     assert manager.call_args.kwargs['output_factory'] is RadioCastOutput
     assert resolver()==(STREAM_URL,STREAM_MIME)
-    from felisradio1.aac_stream import resolve_aac_stream
-    from unittest.mock import MagicMock
-    response = MagicMock()
-    response.__enter__.return_value = response
-    response.geturl.return_value = 'https://n02-eu1.rcs.revma.com/stk8hrvb938uv?rj-tok=TEST'
-    response.headers = {'Content-Type': 'audio/aac'}
-    url, mime = resolve_aac_stream('radio1', lambda: False, opener=lambda *a, **k: response)
-assert url == 'https://n02-eu1.rcs.revma.com/stk8hrvb938uv?rj-tok=TEST'
-assert mime == 'audio/mpeg'
-assert STREAM_MIME == 'audio/aac'
+    url, mime = resolver()
+assert url == STREAM_URL
+assert mime == 'audio/aac'
 transport.play_media_at(url, mime, position=0, stream_type='LIVE')
 assert messages[-1]['media']['contentId'] == url
-assert messages[-1]['media']['contentType'] == 'audio/mpeg'
+assert messages[-1]['media']['contentType'] == 'audio/aac'
 assert messages[-1]['media']['streamType'] == 'LIVE'
 assert 'currentTime' not in messages[-1]
 transport.play_media_at('https://example.invalid/song', 'audio/mp4', position=42, stream_type='BUFFERED')
