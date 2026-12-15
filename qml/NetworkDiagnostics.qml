@@ -19,6 +19,22 @@ Item {
             hasIpv4: !!ipv4.Address, ipv4Method: ipv4.Method || "",
             nameserverCount: (service.nameservers || []).length}
     }
+    function logService(service) {
+        if (!service) return null
+        var safe = {}
+        for (var key in service) safe[key] = service[key]
+        if (safe.interfaceName && !/^(lo|wlan\d+|eth\d+|rmnet\w*\d+|wwan\d+|usb\d+|tun\d+|wg\d+)$/.test(safe.interfaceName)) safe.interfaceName = "[other]"
+        safe.error = !!safe.error
+        return safe
+    }
+    function logState(state) {
+        if (!state) return null
+        var safe = {}
+        for (var key in state) safe[key] = state[key]
+        safe.route = logService(state.route)
+        safe.wifi = logService(state.wifi)
+        return safe
+    }
     function snapshot(reason, force) {
         if (!manager || !wifi) return
         var current = {available: manager.available, valid: manager.valid,
@@ -36,7 +52,7 @@ Item {
         castNetworkObserved(!!castReady, castKey)
         if (!force && JSON.stringify(current) === JSON.stringify(previous)) return
         if (diagnosticLogging) console.warn("Felis Radio 1 Network " + JSON.stringify({timestamp_ms: Date.now(),
-            event: reason, previous: previous, current: current}))
+            event: reason, previous: logState(previous), current: logState(current)}))
         previous = current
         observed(reason)
         connectivityObserved(current)

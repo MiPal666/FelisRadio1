@@ -23,6 +23,25 @@ class DiagnosticTests(unittest.TestCase):
             timestamp_ms=1700000000123, monotonic_ms=123456))
         self.assertNotIn('PRIVATE',output.getvalue())
 
+    def test_network_aliases_preserve_correlation_without_raw_addresses(self):
+        output = io.StringIO()
+        network = dict(interfaces=[dict(name='wlan0', index=2, ipv4='192.0.2.19', operstate='up'),
+                                   dict(name='private-interface', index=3, ipv4=None, operstate='down')],
+                       default_route_interfaces=['wlan0'], bindings_available=True,
+                       bound_ipv4=[dict(ipv4='192.0.2.19', interface='wlan0')])
+        with contextlib.redirect_stderr(output):
+            record('discovery.network', network=network, process_id=1234, discovery_id=5678)
+            record('discovery.network', network=network, discovery_id=5678)
+        raw = output.getvalue()
+        first, second = [json.loads(line[line.index('{'):]) for line in raw.splitlines()]
+        self.assertNotIn('192.0.2.19', raw)
+        self.assertNotIn('private-interface', raw)
+        self.assertNotIn('process_id', first)
+        self.assertEqual(first['discovery_id'], second['discovery_id'])
+        self.assertEqual(first['network']['interfaces'][0]['ipv4'], first['network']['bound_ipv4'][0]['ipv4'])
+        self.assertEqual(first['network'], second['network'])
+        self.assertEqual(network['interfaces'][0]['ipv4'], '192.0.2.19')
+
     def test_monotonic_duration_survives_wall_clock_adjustment(self):
         output = io.StringIO()
         with patch('felisradio1.cast_diagnostics.time.time_ns', side_effect=[2000000000,1000000000]), \

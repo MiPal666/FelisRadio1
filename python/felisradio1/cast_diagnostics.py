@@ -1,9 +1,10 @@
 """Small Cast diagnostic records containing only explicitly allowed fields.
 
 Never log exception messages, receiver names/addresses, media URLs, cookies or
-request payloads. Network snapshots intentionally include local interface IPv4
-addresses for diagnosing discovery bindings.
+request payloads. Network snapshots preserve address correlation using process-local aliases,
+without publishing the addresses themselves.
 """
+import hashlib
 import json
 import os
 import re
@@ -22,6 +23,35 @@ _ALLOWED = frozenset((
 ))
 
 
+_LOG_KEY = os.urandom(16)
+
+
+def alias(value):
+    if value is None:
+        return None
+    return hashlib.blake2s(str(value).encode(), key=_LOG_KEY, digest_size=8).hexdigest()
+
+
+def interface_label(name):
+    if name is None:
+        return None
+    if re.fullmatch(r'(?:lo|wlan\d+|eth\d+|rmnet[\w]*\d+|wwan\d+|usb\d+|tun\d+|wg\d+)', str(name)):
+        return name
+    return 'if-' + alias(name)
+
+
+def private_network_snapshot(state):
+    """Copy only known fields; keep raw network_state internal to discovery."""
+    return dict(
+        interfaces=[dict(name=interface_label(row.get('name')), index=row.get('index'),
+                         ipv4=alias(row.get('ipv4')), operstate=row.get('operstate'))
+                    for row in state.get('interfaces', [])],
+        default_route_interfaces=[interface_label(name) for name in state.get('default_route_interfaces', [])],
+        bindings_available=bool(state.get('bindings_available')),
+        bound_ipv4=[dict(ipv4=alias(row.get('ipv4')), interface=interface_label(row.get('interface')))
+                    for row in state.get('bound_ipv4', [])])
+
+
 def enabled():
     return os.environ.get('FELISRADIO1_DIAGNOSTICS', '') not in ('', '0')
 
@@ -29,6 +59,12 @@ def enabled():
 def record(phase, **fields):
     if not enabled() and not fields.get('error_type'):return
     safe = {key: value for key, value in fields.items() if key in _ALLOWED}
+    if 'network' in safe:
+        safe['network'] = private_network_snapshot(safe['network'])
+    for key in ('discovery_id', 'zeroconf_id', 'browser_id'):
+        if key in safe:
+            safe[key] = alias(safe[key])
+    safe.pop('process_id', None)
     if safe.get('reason') not in {
             'invalid_video_id', 'missing_stream_url', 'invalid_stream_url',
             'unsupported_stream_scheme', 'unexpected_stream_host'}:

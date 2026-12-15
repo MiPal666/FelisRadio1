@@ -82,7 +82,7 @@ Item {
             retryPending: localReopenPending, retryAttempted: localRecoveryAttempted,
             recovering: localRecovering, networkKnown: localNetworkKnown, networkUsable: localNetworkUsable,
             errorCode: typeof code === "number" ? code : null,
-            errorText: message ? String(message).replace(/https?:\/\/[^\s]+/g, "[url]").slice(0, 320) : ""}))
+            hasErrorText: !!message}))
     }
     function traceCast(phase, data) {
         if (!diagnosticLogging) return
