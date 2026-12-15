@@ -1,6 +1,6 @@
 Name:       harbour-felisradio1
 Summary:    Radio 1 live player for Sailfish OS
-Version:    1.0.0
+Version:    1.0.1
 Release:    1
 Group:      Qt/Qt
 License:    GPL-3.0-or-later
@@ -30,6 +30,10 @@ cover actions and MPRIS. For Jolla Phone 2026, with English and Czech user inter
 
 %build
 %qmake5 FELISRADIO1_VERSION=%{version}-%{release}
+# SDK RPM flags can override qmake's earlier strong stack protector.
+sed -i -E 's/(^|[[:space:]])-fstack-protector([[:space:]]|$)/\1-fstack-protector-strong\2/g' Makefile
+grep -E '^CXXFLAGS[[:space:]]*=.*-fstack-protector-strong([[:space:]]|$)' Makefile
+! grep -E '^CXXFLAGS[[:space:]]*=.*[[:space:]]-fstack-protector([[:space:]]|$)' Makefile
 %make_build
 
 %install

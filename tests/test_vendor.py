@@ -147,9 +147,10 @@ assert media.app_must_match is False
         with tempfile.TemporaryDirectory() as folder:
             installer.install(ROOT / 'vendor/runtime.zip', folder)
             info = json.loads((Path(folder) / 'runtime-info.json').read_text())
-            self.assertIn('PyChromecast', info['packages'])
+            expected = json.loads((ROOT / 'docs/DEPENDENCIES.json').read_text())
+            self.assertEqual(info, expected)
             result = subprocess.run([sys.executable, '-I', '-B', '-c',
-                "import sys; sys.path.insert(0, sys.argv[1]); import pychromecast, zeroconf, requests, google.protobuf; assert 'vendor' not in sys.modules", str(Path(folder)/'python')],
+                "import sys; sys.path.insert(0, sys.argv[1]); import pychromecast, zeroconf, requests, google.protobuf; assert google.protobuf.__version__ == '7.36.2'; assert 'vendor' not in sys.modules", str(Path(folder)/'python')],
                 capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stderr)
     def test_rejects_unsafe_paths(self):

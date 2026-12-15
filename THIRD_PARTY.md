@@ -9,7 +9,7 @@ Přibalená znění licencí a jejich případné další podmínky jsou rozhodu
 | --- | --- | --- |
 | [PyChromecast](https://pypi.org/project/PyChromecast/14.1.1/) | 14.1.1 | MIT |
 | [zeroconf](https://pypi.org/project/zeroconf/0.154.0/) | 0.154.0 | LGPL-2.1-or-later |
-| [protobuf](https://pypi.org/project/protobuf/6.33.5/) | 6.33.5 | BSD-3-Clause |
+| [protobuf](https://pypi.org/project/protobuf/7.36.2/) | 7.36.2 | BSD-3-Clause |
 | [casttube](https://pypi.org/project/casttube/0.2.1/) | 0.2.1 | MIT |
 | [ifaddr](https://pypi.org/project/ifaddr/0.2.0/) | 0.2.0 | MIT |
 | [requests](https://pypi.org/project/requests/2.34.2/) | 2.34.2 | Apache-2.0 |

@@ -4,7 +4,7 @@
 
 An unofficial player for the Czech [Radio 1](https://www.radio1.cz/) station,
 part of the Felis app family. Developed and tested on Jolla Phone 2026 (aarch64).
-Public version: **1.0.0** (RPM **1.0.0-1**). Features were verified
+Version: **1.0.1** (RPM **1.0.1-1**). Original features were verified
 on Jolla Phone 2026 in the preceding build 0.1.0-22.
 
 ## Features
@@ -48,7 +48,7 @@ Close the existing instance before upgrading.
 
 Build with Sailfish SDK, target `SailfishOS-5.1.0.11-aarch64.default`. The phone
 requires Python 3.11. The prepared `vendor/runtime.zip` is not tracked in Git.
-It is selected from the tested [FelisMusic-SFOS runtime](https://github.com/MiPal666/FelisMusic-SFOS)
+It is selected from the tested 1.0.4 [FelisMusic-SFOS runtime](https://github.com/MiPal666/FelisMusic-SFOS)
 using a read-only input archive:
 
 ```sh
@@ -61,6 +61,14 @@ The [dependency manifest](docs/DEPENDENCIES.json) records versions and archive h
 The build script runs tests first, then SDK; RPMs are placed in `RPMS/`.
 Override SDK path/target with `FELISRADIO1_SFDK` / `FELISRADIO1_SDK_TARGET`.
 The SDK compiles the Czech catalogue with Qt 5 `lrelease` during package installation.
+
+## Security maintenance
+
+The obsolete MP3/AAC resolvers were removed. The receiver still receives the
+original AAC URL. ICY metadata follows only validated HTTPS redirects and uses a
+shared deadline for connected sockets. System DNS itself may not be interruptible.
+Playback redirects remain the responsibility of the native audio backend and the
+separate receiver.
 
 ## Tests and diagnostics
 
@@ -75,12 +83,15 @@ Silica UI or real Chromecast verification. Qt integration tests require
 On the phone, enable detailed diagnostics when needed:
 
 ```sh
-FELISRADIO1_DIAGNOSTICS=1 sailjail /usr/bin/harbour-felisradio1 > /tmp/felisradio1.log 2>&1
+umask 077
+log=$(mktemp "$HOME/felisradio1.log.XXXXXX")
+FELISRADIO1_DIAGNOSTICS=1 sailjail /usr/bin/harbour-felisradio1 > "$log" 2>&1
 ```
 
-These diagnostics include local interface IPv4 addresses but omit SSIDs,
-passwords and stream URL tokens. Native `GST_DEBUG` output is not filtered by
-this logger.
+Application diagnostics replace IPv4 addresses and internal object IDs with
+process-local aliases; standard interface names are retained. SSIDs, passwords
+and stream URL tokens are omitted. Native Qt/GStreamer output (especially
+`GST_DEBUG`) is not filtered by this logger; review the full log before sharing.
 A previously observed, currently unreproduced **exit 139 on shutdown** remains
 open and is included in final phone testing; it is not claimed to be fixed.
 

@@ -32,9 +32,9 @@
       "sha256": "085e0305cfe6f16ab12d72e2024030f5d52674afad6911bb1eee207177b8a748"
     },
     "protobuf": {
-      "version": "6.33.5",
-      "file": "protobuf-6.33.5-py3-none-any.whl",
-      "sha256": "69915a973dd0f60f31a08b8318b73eab2bd6a392c79184b3612226b0a3f8ec02"
+      "version": "7.36.2",
+      "file": "protobuf-7.36.2-py3-none-any.whl",
+      "sha256": "bdb3a345d48db958e6ce1f18e508beb0cc981d64f24088427549c866cd039f1e"
     },
     "requests": {
       "version": "2.34.2",
@@ -52,5 +52,5 @@
       "sha256": "830315497af9bbd75924c2218cd3b64f0bde0e808ee316aabb5d9288836c0c43"
     }
   },
-  "source": "FelisMusic-SFOS RC1 runtime; Cast dependencies only"
+  "source": "FelisMusic-SFOS 1.0.4 runtime; Cast dependencies only"
 }

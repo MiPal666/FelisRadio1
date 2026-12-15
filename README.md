@@ -4,7 +4,7 @@
 
 Neoficiální přehrávač českého [Radia 1](https://www.radio1.cz/) pro Sailfish OS.
 Součást rodiny aplikací Felis. Vyvíjeno a testováno na Jolla Phone 2026 (aarch64).
-Veřejná verze: **1.0.0** (RPM **1.0.0-1**). Funkce byly ověřeny
+Verze: **1.0.1** (RPM **1.0.1-1**). Původní funkce byly ověřeny
 na Jolla Phone 2026 v předchozím buildu 0.1.0-22.
 
 <img src="qml/images/felisradio1.png" alt="Felis Radio 1" width="200">
@@ -53,7 +53,7 @@ Před aktualizací ukonči běžící aplikaci. RPM vytváří Sailfish SDK, nik
 
 Potřeba je Sailfish SDK s cílem `SailfishOS-5.1.0.11-aarch64.default`, Python 3.11
 na telefonu a připravený archiv `vendor/runtime.zip`. Archiv není součástí Gitu.
-Ze stávajícího ověřeného runtime projektu FelisMusic-SFOS ho připravíš:
+Z ověřeného runtime projektu FelisMusic-SFOS 1.0.4 (protobuf 7.36.2) ho připravíš:
 
 ```sh
 python3 -B tools/prepare_vendor.py /cesta/k/FelisMusic-SFOS/vendor/runtime.zip
@@ -71,6 +71,13 @@ Skript nejprve spustí testy a pak SDK build. Cestu k SDK a cíl lze změnit př
 `FELISRADIO1_SFDK` a `FELISRADIO1_SDK_TARGET`. Výsledné RPM je v `RPMS/`.
 SDK při instalaci balíčku přeloží český katalog pomocí Qt 5 `lrelease`.
 
+## Bezpečnostní údržba
+
+Historické MP3/AAC resolvery byly odstraněny; receiver nadále dostává původní AAC
+URL. ICY metadata používají ověřené HTTPS přesměrování a společný časový limit
+připojených socketů. Systémové DNS samo nemusí být přerušitelné. Pro přehrávání
+zajišťuje přesměrování nativní audio backend a samostatný receiver.
+
 ## Vývoj a diagnostika
 
 ```sh
@@ -84,11 +91,15 @@ Jollu, Silica UI ani Chromecast. Pro QML integrační testy je potřeba Qt 5 qml
 Běžné spuštění nevypisuje podrobné diagnostické události. Na Jolle lze zapnout:
 
 ```sh
-FELISRADIO1_DIAGNOSTICS=1 sailjail /usr/bin/harbour-felisradio1 > /tmp/felisradio1.log 2>&1
+umask 077
+log=$(mktemp "$HOME/felisradio1.log.XXXXXX")
+FELISRADIO1_DIAGNOSTICS=1 sailjail /usr/bin/harbour-felisradio1 > "$log" 2>&1
 ```
 
-Diagnostika obsahuje síťová rozhraní a místní IPv4; neukládá SSID, hesla ani
-URL tokeny. Volitelný nativní `GST_DEBUG` není filtrován tímto loggerem.
+Aplikační diagnostika nahrazuje IPv4 a interní identifikátory aliasy platnými jen
+v jednom procesu; běžná jména rozhraní zůstávají. Neukládá SSID, hesla ani URL
+tokeny. Nativní Qt/GStreamer výstup (zejména `GST_DEBUG`) není tímto loggerem
+filtrován; před sdílením kompletního výpisu jej vždy zkontroluj.
 
 Zaznamenaný, zatím nereprodukovaný **exit 139 při ukončení** zůstává otevřený.
 Jeho reprodukce je součástí závěrečného testování; není prohlášený za opravený.
