@@ -1,5 +1,7 @@
 """ICY framing, cancellation and malformed input without network access."""
 import io
+import socket
+from threading import Event, Timer
 from pathlib import Path
 import sys
 import unittest
@@ -7,7 +9,7 @@ from unittest.mock import Mock, patch
 import time
 import urllib.request
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'python'))
-from felisradio1.metadata import parse_title, sample_title, read_exact, open_metadata, STREAM_URL
+from felisradio1.metadata import parse_title, sample_title, read_exact, open_metadata, STREAM_URL, abort_socket, MetadataReader
 
 class Response(io.BytesIO):
     def __init__(self, payload, interval='4'):
@@ -83,6 +85,56 @@ class MetadataTests(unittest.TestCase):
         with patch('felisradio1.metadata.time.monotonic', side_effect=[1, 3]):
             with self.assertRaises(TimeoutError):
                 read_exact(response, 1, lambda: False, 2)
+
+    def test_watchdog_interrupts_blocked_socket(self):
+        left, right = socket.socketpair()
+        try:
+            left.settimeout(2)
+            with left.makefile('rb') as response:
+                watchdog = Timer(.05, abort_socket, args=(left,))
+                watchdog.start()
+                try:
+                    with self.assertRaises(EOFError):
+                        read_exact(response, 16, lambda: False, time.monotonic()+1)
+                finally:
+                    watchdog.cancel()
+                    watchdog.join()
+        finally:
+            left.close()
+            right.close()
+
+    def test_rapid_restart_uses_one_sampler_and_only_latest_request(self):
+        entered, release, sent = Event(), Event(), Event()
+        calls, messages = [], []
+        def sample(cancelled):
+            calls.append(cancelled)
+            if len(calls) == 1:
+                entered.set()
+                if not release.wait(2):
+                    raise RuntimeError('Test blocked')
+            return 'Track'
+        def send(event, data):
+            messages.append((event, data))
+            sent.set()
+        reader = MetadataReader(send)
+        with patch('felisradio1.metadata.sample_title', side_effect=sample):
+            reader.start(1)
+            worker = reader.thread
+            try:
+                self.assertTrue(entered.wait(1))
+                reader.start(2)
+                reader.start(3)
+                self.assertIs(reader.thread, worker)
+                self.assertTrue(calls[0]())
+                release.set()
+                self.assertTrue(sent.wait(1))
+                self.assertEqual(len(calls), 2)
+                self.assertEqual(messages, [('radio_metadata', dict(request=3, title='Track', available=True))])
+            finally:
+                release.set()
+                reader.stop()
+                worker.join(2)
+        self.assertFalse(worker.is_alive())
 
     def test_invalid_intervals(self):
         for interval in ('0', '-1', '262145', 'oops'):

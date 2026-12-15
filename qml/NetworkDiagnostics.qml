@@ -23,7 +23,7 @@ Item {
         if (!service) return null
         var safe = {}
         for (var key in service) safe[key] = service[key]
-        if (safe.interfaceName && !/^(lo|wlan\d+|eth\d+|rmnet\w*\d+|wwan\d+|usb\d+|tun\d+|wg\d+)$/.test(safe.interfaceName)) safe.interfaceName = "[other]"
+        if (safe.interfaceName && !/^(lo|wlan\d+|eth\d+|rmnet(_data|_ipa)?\d+|wwan\d+|usb\d+|tun\d+|wg\d+)$/.test(safe.interfaceName)) safe.interfaceName = "[other]"
         safe.error = !!safe.error
         return safe
     }

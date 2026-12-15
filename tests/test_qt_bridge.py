@@ -90,7 +90,7 @@ Item {
                 radio.request===1,radio.diagnosticAudioSourceGeneration===generation);
    loader.source='DefinitelyMissingDiagnostics.qml';
    console.warn('DIAGNOSTICS_OPTIONAL',radio.playing,radio.wanted);
-   player.error(1,'Server does not support seeking. https://secret.example/?token=PRIVATE_TOKEN');
+   player.error(1,'PRIVATE_NATIVE_ERROR Server does not support seeking. https://secret.example/?token=PRIVATE_TOKEN');
    radio.stop();Qt.quit();
  }}
 }
@@ -110,7 +110,7 @@ Item {
             for value in ('connman.observer_attached','connman.route','connman.route.state',
                           '"errorCode":1','"hasIpv4":true','"interfaceName":"wlan0"'):
                 self.assertIn(value,log)
-            for private in ('PRIVATE_SSID','PRIVATE_MAC','PRIVATE_IP','PRIVATE_DNS','PRIVATE_TOKEN'):
+            for private in ('PRIVATE_SSID','PRIVATE_MAC','PRIVATE_IP','PRIVATE_DNS','PRIVATE_TOKEN','PRIVATE_NATIVE_ERROR'):
                 self.assertNotIn(private,log)
             for error in ('ReferenceError','TypeError','Error:'):
                 self.assertNotIn(error,log)

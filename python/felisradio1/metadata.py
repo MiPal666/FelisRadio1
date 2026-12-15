@@ -7,7 +7,7 @@ import ssl
 import time
 import unicodedata
 import urllib.request
-from threading import Event, Thread, Timer
+from threading import Event, Lock, Thread, Timer
 from urllib.parse import urljoin, urlsplit
 
 STREAM_URL = 'https://stream.rcs.revma.com/stk8hrvb938uv'
@@ -98,7 +98,7 @@ def clean_display_text(value, limit=512):
     """Keep external names single-line and remove control/bidi overrides."""
     value = ''.join(' ' if char.isspace() else char for char in str(value))
     value = ''.join(char for char in value
-                    if unicodedata.category(char) not in ('Cc', 'Cf'))
+                    if unicodedata.category(char) not in ('Cc', 'Cf') or char in ('\u200c', '\u200d'))
     return ' '.join(value.split())[:limit].strip()
 
 
@@ -153,24 +153,42 @@ def sample_title(url=STREAM_URL, cancelled=lambda: False, opener=None):
 
 
 class MetadataReader:
+    """One sampler at a time; stop/restart never accumulates network workers."""
     def __init__(self, send):
         self.send = send
-        self.cancel = Event()
+        self.lock = Lock()
+        self.pending = None
+        self.thread = None
 
     def stop(self):
-        self.cancel.set()
+        with self.lock:
+            if self.pending is not None:
+                self.pending[1].set()
+            self.pending = None
 
     def start(self, request):
-        self.stop()
-        cancel = self.cancel = Event()
-        def run():
-            while not cancel.is_set():
+        with self.lock:
+            if self.pending is not None:
+                self.pending[1].set()
+            self.pending = (request, Event())
+            if self.thread is None:
+                self.thread = Thread(target=self._run, name='felisradio1-metadata', daemon=True)
+                self.thread.start()
+
+    def _run(self):
+        while True:
+            with self.lock:
+                if self.pending is None:
+                    self.thread = None
+                    return
+                request, cancel = self.pending
+            try:
+                title = sample_title(cancelled=cancel.is_set)
+            except Exception:
+                title = ''
+            if not cancel.is_set():
                 try:
-                    title = sample_title(cancelled=cancel.is_set)
-                    if not cancel.is_set():
-                        self.send('radio_metadata', dict(request=request, title=title, available=bool(title)))
-                except Exception:
-                    if not cancel.is_set():
-                        self.send('radio_metadata', dict(request=request, title='', available=False))
-                cancel.wait(25)
-        Thread(target=run, name='felisradio1-metadata', daemon=True).start()
+                    self.send('radio_metadata', dict(request=request, title=title, available=bool(title)))
+                except RuntimeError:
+                    pass  # The Qt receiver may have been destroyed during shutdown.
+            cancel.wait(25)

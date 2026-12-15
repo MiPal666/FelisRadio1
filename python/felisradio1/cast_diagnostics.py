@@ -35,7 +35,7 @@ def alias(value):
 def interface_label(name):
     if name is None:
         return None
-    if re.fullmatch(r'(?:lo|wlan\d+|eth\d+|rmnet[\w]*\d+|wwan\d+|usb\d+|tun\d+|wg\d+)', str(name)):
+    if re.fullmatch(r'(?:lo|wlan\d+|eth\d+|rmnet(?:_data|_ipa)?\d+|wwan\d+|usb\d+|tun\d+|wg\d+)', str(name)):
         return name
     return 'if-' + alias(name)
 
