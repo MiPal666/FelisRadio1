@@ -16,6 +16,14 @@ class Response(io.BytesIO):
 class MetadataTests(unittest.TestCase):
     def test_utf8_and_apostrophes(self):
         self.assertEqual(parse_title("StreamTitle='Interpret – It's alive';".encode()), "Interpret – It's alive")
+    def test_external_controls_and_length(self):
+        self.assertEqual(parse_title("StreamTitle='A\u202eB\nC\x01';".encode()), 'AB C')
+        self.assertEqual(len(parse_title(("StreamTitle='" + 'x'*900 + "';").encode())), 512)
+
+    def test_cast_display_name(self):
+        from felisradio1.cast_discovery import display_device_name
+        self.assertEqual(display_device_name('<b>\u202eKitchen\nCast</b>'), '‹b›Kitchen Cast‹/b›')
+
     def test_cp1250(self):
         self.assertEqual(parse_title("StreamTitle='Žlutý pes';".encode('cp1250')), 'Žlutý pes')
     def test_arbitrary_following_field(self):
