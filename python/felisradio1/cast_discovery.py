@@ -3,6 +3,13 @@ from threading import Event, Thread, Lock
 from time import monotonic
 from .cast_diagnostics import record, record_failure, enabled
 from .network_diagnostics import network_state
+from .metadata import clean_display_text
+
+
+def display_device_name(value):
+    # ValueButton and Slider do not expose a public textFormat property.
+    # Neutralize rich-text delimiters without changing the device identity.
+    return clean_display_text(value, 160).replace('<', '‹').replace('>', '›')
 
 
 
