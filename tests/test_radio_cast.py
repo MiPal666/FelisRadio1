@@ -56,6 +56,52 @@ class RadioCastTests(unittest.TestCase):
         self.controller.stop()  # Failed preparation did not touch the foreign app.
         self.raw.stop.assert_not_called()
 
+    def test_idle_group_retries_one_rejected_launch_then_verifies(self):
+        self.controller._group=True
+        self.receiver.status=NS(app_id=None,namespaces=[])
+        original=self.receiver.launch_app.side_effect
+        def launch(app_id, **kwargs):
+            if self.receiver.launch_app.call_count == 1:
+                kwargs['callback_function'](False,{})
+            else:
+                original(app_id, **kwargs)
+        self.receiver.launch_app.side_effect=launch
+        self.load()
+        self.assertEqual(self.receiver.launch_app.call_count,2)
+        self.raw.play_media.assert_called_once()
+
+    def test_group_retry_never_replaces_new_foreign_receiver(self):
+        self.controller._group=True
+        self.receiver.status=NS(app_id=None,namespaces=[])
+        def reject(app_id, **kwargs):
+            self.receiver.status=NS(app_id='FOREIGN',namespaces=[MEDIA_NAMESPACE])
+            kwargs['callback_function'](False,{})
+        self.receiver.launch_app.side_effect=reject
+        with self.assertRaises(RuntimeError):self.load()
+        self.receiver.launch_app.assert_called_once()
+        self.raw.play_media.assert_not_called()
+
+    def test_group_rejection_retries_at_most_once(self):
+        self.controller._group=True
+        self.receiver.status=NS(app_id=None,namespaces=[])
+        self.receiver.launch_app.side_effect=lambda *a,**k:k['callback_function'](False,{})
+        with self.assertRaises(RuntimeError):self.load()
+        self.assertEqual(self.receiver.launch_app.call_count,2)
+        self.raw.play_media.assert_not_called()
+
+    def test_cancelled_group_launch_does_not_retry(self):
+        self.controller._group=True
+        self.receiver.status=NS(app_id=None,namespaces=[])
+        cancelled=Event()
+        def reject(app_id, **kwargs):
+            kwargs['callback_function'](False,{})
+            cancelled.set()
+        self.receiver.launch_app.side_effect=reject
+        with self.assertRaises(PreparationCancelled):
+            self.controller.play_media_at(STREAM_URL,STREAM_MIME,stream_type='LIVE',cancelled=cancelled.is_set)
+        self.receiver.launch_app.assert_called_once()
+        self.raw.play_media.assert_not_called()
+
     def test_existing_mipal_receiver_is_reused_without_restart(self):
         self.receiver.status.app_id=APP_ID
         self.load()

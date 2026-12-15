@@ -19,10 +19,15 @@ def radio_stream(track=None, cancelled=lambda: False):
     return STREAM_URL, STREAM_MIME
 
 
+class ReceiverRejected(RuntimeError):
+    """Explicit negative receiver response, distinct from timeout or disconnect."""
+
+
 class RadioCastController(CastController):
     def __init__(self, cast, connection_lost):
         super().__init__(cast.media_controller, connection_lost)
         self.receiver = cast.socket_client.receiver_controller
+        self._group = getattr(getattr(cast, 'cast_info', None), 'cast_type', None) == 'group'
         self._receiver_ready = False
         self._status_lock = Lock()
         self._fresh_status = None
@@ -48,6 +53,8 @@ class RadioCastController(CastController):
             self._require_receiver()
 
     def _request(self, send, timeout, cancelled):
+        if cancelled and cancelled():
+            raise PreparationCancelled('Přepnutí zrušeno')
         ready, result = Event(), []
         def response(ok, data):
             result.append(bool(ok))
@@ -60,7 +67,7 @@ class RadioCastController(CastController):
             super().check_connection()
             if ready.wait(min(.1, max(0, deadline-monotonic()))):
                 if not result[0]:
-                    raise RuntimeError('Cast odmítl operaci přijímače.')
+                    raise ReceiverRejected('Cast odmítl operaci přijímače.')
                 return
         raise RuntimeError('Cast nepotvrdil přijímač včas.')
 
@@ -74,8 +81,27 @@ class RadioCastController(CastController):
         record('receiver.before_launch', app_id=actual, expected_app_id=APP_ID)
         if force or actual != APP_ID:
             record('receiver.launch', app_id=APP_ID)
-            self._request(lambda cb:self.receiver.launch_app(APP_ID, force_launch=True,
-                                                           callback_function=cb), timeout, cancelled)
+            def launch(cb):
+                self.receiver.launch_app(APP_ID, force_launch=True, callback_function=cb)
+            try:
+                self._request(launch, timeout, cancelled)
+            except ReceiverRejected:
+                # A group can reject LAUNCH briefly while a former standalone
+                # session is being released. Retry only an explicit rejection
+                # on an initially idle group, never timeout or disconnect.
+                if not self._group or actual is not None:
+                    raise
+                record('receiver.group_launch_retry', app_id=APP_ID)
+                deadline = monotonic() + 0.75
+                while monotonic() < deadline:
+                    if cancelled and cancelled():
+                        raise PreparationCancelled('Přepnutí zrušeno')
+                    super().check_connection()
+                    Event().wait(min(0.05, max(0, deadline-monotonic())))
+                self._request(lambda cb:self.receiver.update_status(callback_function=cb), timeout, cancelled)
+                if self.receiver.status is None or getattr(self.receiver.status, 'app_id', None) is not None:
+                    raise
+                self._request(launch, timeout, cancelled)
         # A launch ACK alone is insufficient. Read the actual receiver identity.
         self._request(lambda cb:self.receiver.update_status(callback_function=cb), timeout, cancelled)
         self._require_receiver()
@@ -84,10 +110,12 @@ class RadioCastController(CastController):
         self._receiver_ready = True
         record('receiver.verified', app_id=self.receiver.status.app_id, expected_app_id=APP_ID)
 
-    def play_media_at(self, url, content_type, position=0.0, paused=False, **kwargs):
+    def play_media_at(self, url, content_type, position=0.0, paused=False, cancelled=None, **kwargs):
         if (url, content_type) != (STREAM_URL, STREAM_MIME):
             raise ValueError('Mipal Radio vyžaduje původní AAC stream.')
-        self._ensure_receiver()
+        self._ensure_receiver(cancelled=cancelled)
+        if cancelled and cancelled():
+            raise PreparationCancelled('Přepnutí zrušeno')
         self._require_receiver()
         with self._status_lock:
             self._fresh_status = None

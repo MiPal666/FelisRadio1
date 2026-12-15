@@ -28,7 +28,9 @@ class CastController:
     def play_media(self, url, content_type, **kwargs):
         self.play_media_at(url, content_type, **kwargs)
 
-    def play_media_at(self, url, content_type, position=0.0, paused=False, **kwargs):
+    def play_media_at(self, url, content_type, position=0.0, paused=False, cancelled=None, **kwargs):
+        if cancelled and cancelled():
+            raise PreparationCancelled('Přepnutí zrušeno')
         self.check_connection()
         record('load.begin', direct=True)
         ready, response = Event(), {}
