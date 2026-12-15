@@ -41,6 +41,14 @@ including the wait for connectivity. If it fails, press Play manually.
 Stop or selecting a Cast cancels pending local recovery. Audio and metadata use
 network data, including mobile data; the application does not impose a data limit.
 
+Volume follows the selected output and changes only by dragging the slider,
+not by tapping its track.
+
+**Known limitation:** Direct handoff of active playback from an individual Cast
+to an audio group may fail during custom receiver launch. Verified workaround:
+press Stop, wait approximately five seconds, select the group and press Play.
+The root cause remains open for a separate receiver audit.
+
 ## Build and install
 
 Install the aarch64 RPM using the usual Sailfish OS package installation workflow.

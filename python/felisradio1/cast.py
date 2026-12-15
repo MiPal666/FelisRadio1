@@ -166,7 +166,7 @@ class CastManager:
     @staticmethod
     def _load(output, stream, song, position, paused, cancelled):
         output.media_controller.play_media_at(stream[0],stream[1],position=max(0,position/1000),paused=paused,
-            title=str(song.get('title') or ''),thumb=str(song.get('thumbnail') or '') or None, cancelled=cancelled,
+            title=str(song.get('title') or ''),thumb=str(song.get('thumbnail') or '') or None,
             metadata={'metadataType':3,'artist':str(song.get('subtitle') or ''),'albumName':str(song.get('album') or '')},stream_type='LIVE')
         output.media_controller.block_until_active(timeout=15,cancelled=cancelled)
         # Desktop may replace a rejected direct URL with its authenticated fallback.

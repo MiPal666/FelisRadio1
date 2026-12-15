@@ -46,6 +46,14 @@ nejvýše po dobu 20 sekund včetně čekání na síť. Neúspěch zobrazí vý
 spuštění. Stop i výběr Castu čekající obnovu zruší. Streamování a metadata
 spotřebovávají mobilní data; aplikace automaticky neomezuje jejich použití.
 
+Hlasitost se synchronizuje podle zvoleného výstupu; mění se pouze tažením
+posuvníku, nikoli klepnutím na stupnici.
+
+**Známé omezení:** Přímé předání aktivního vysílání ze samostatného Castu
+na audio skupinu může selhat při spuštění vlastního receiveru. Ověřený postup:
+Stop, vyčkat přibližně pět sekund, vybrat skupinu a stisknout Přehrát.
+Příčina zůstává otevřená pro samostatný audit receiveru.
+
 ## Instalace a sestavení
 
 Nainstaluj odpovídající aarch64 RPM standardním způsobem v Sailfish OS.
