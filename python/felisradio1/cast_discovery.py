@@ -27,7 +27,7 @@ def device_rows(infos):
         if info.cast_type not in ("audio", "group") or info.uuid is None:
             continue
         key = str(info.uuid)
-        rows[key] = dict(id=key, name=str(info.friendly_name or "Cast device"), kind=info.cast_type)
+        rows[key] = dict(id=key, name=display_device_name(info.friendly_name or "Cast device") or "Cast device", kind=info.cast_type)
     return sorted(rows.values(), key=lambda row: (row["name"].casefold(), row["id"]))
 
 
