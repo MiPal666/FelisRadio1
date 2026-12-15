@@ -9,4 +9,4 @@ if [[ ! -x "$radio_sfdk" ]]; then
     exit 1
 fi
 python3 -B -m unittest discover -s tests -v
-exec "$radio_sfdk" -c "target=${FELISRADIO1_SDK_TARGET:-SailfishOS-5.1.0.11-aarch64.default}" build
+exec "$radio_sfdk" -c "target=${FELISRADIO1_SDK_TARGET:-SailfishOS-5.1.0.11-aarch64.default}" -c no-fix-version build
