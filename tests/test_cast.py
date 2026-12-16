@@ -282,6 +282,11 @@ class CastTests(unittest.TestCase):
         self.until(lambda:self.received('cast_candidate',2))
         self.manager.discovery.resolve.assert_not_called()
         self.assertEqual(self.events,[])
+        original_load=self.b.media_controller.play_media
+        def load(*args,**kwargs):
+            self.assertTrue(self.a.closed)
+            return original_load(*args,**kwargs)
+        self.b.media_controller.play_media=load
         self.manager.commit(2,0,False,True,7)
         self.until(lambda:self.received('output_selected',2))
         self.assertEqual([e[:2] for e in self.events],[('A','stop'),('b','resolve'),('B','load')])
@@ -316,12 +321,58 @@ class CastTests(unittest.TestCase):
 
     def test_group_load_failure_stops_target_before_source_rollback(self):
         self.prepare_group()
+        replacement=Receiver('A',self.events)
+        self.manager.discovery.receivers['a']=replacement
         self.b.media_controller.fail_load=True
         self.b.media_controller.status.media_session_id=9
         self.select('b',2)
         self.assertTrue(self.received('output_error',2)[-1]['recovered'])
+        self.assertTrue(self.a.closed)
+        self.assertIs(self.manager.output.cast,replacement)
         self.assertEqual([e[:2] for e in self.events],
-                         [('A','stop'),('b','resolve'),('B','load'),('B','stop'),('A','load')])
+                         [('A','stop'),('b','resolve'),('B','load'),('B','stop'),('a','resolve'),('A','load')])
+
+    def test_group_rollback_reconnect_failure_does_not_claim_recovery(self):
+        self.prepare_group()
+        del self.manager.discovery.receivers['a']
+        self.b.media_controller.fail_load=True
+        self.b.media_controller.status.media_session_id=9
+        self.select('b',2);self.flush()
+        self.assertTrue(self.a.closed)
+        self.assertTrue(self.manager.lost)
+        self.assertFalse(self.received('output_error',2)[-1]['recovered'])
+        self.assertFalse(any(e[:2]==('A','load') for e in self.events))
+
+    def test_detach_failure_prevents_target_load(self):
+        self.prepare_group()
+        old=self.manager.output
+        old.disconnect=Mock(side_effect=RuntimeError('socket close failed'))
+        replacement=Receiver('A',self.events)
+        self.manager.discovery.receivers['a']=replacement
+        self.select('b',2);self.flush()
+        self.assertFalse(any(e[:2]==('B','load') for e in self.events))
+        self.assertFalse(self.received('output_selected',2))
+
+    def test_stop_after_source_disconnect_cleans_target_without_rollback(self):
+        self.prepare_group()
+        entered,release=Event(),Event();self.gates.append(release)
+        original=self.b.media_controller.play_media
+        def load(*args,**kwargs):
+            self.assertTrue(self.a.closed)
+            entered.set();release.wait(2)
+            return original(*args,**kwargs)
+        self.b.media_controller.play_media=load
+        self.manager.select('b',SONG,2)
+        self.until(lambda:self.received('cast_candidate',2))
+        self.manager.commit(2,0,False,True,7)
+        self.assertTrue(entered.wait(1))
+        self.manager.stop();release.set();self.flush()
+        self.assertFalse(self.received('output_selected',2))
+        self.assertTrue(self.b.closed)
+        self.assertEqual(self.b.media_controller.status.player_state,'IDLE')
+        self.assertFalse(any(e[:2]==('a','resolve') for e in self.events))
+        self.assertTrue(self.manager.lost)
+        self.assertTrue(self.received('cast_detached'))
 
     def test_group_cleanup_failure_does_not_restart_source(self):
         self.prepare_group()

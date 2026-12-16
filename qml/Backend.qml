@@ -468,6 +468,11 @@ Item {
                 if (!data.hasSource && !backend.buffering)
                     backend.fail(qsTr("Cast playback has ended."))
             })
+            setHandler("cast_detached", function(data) {
+                if (!backend.castSelected || data.deviceId !== backend.deviceId
+                        || data.networkEpoch !== backend.castNetworkEpoch || backend.switching) return
+                backend.disconnected = true
+            })
             setHandler("cast_lost", function(data) {
                 backend.traceCast("cast_lost.received", data)
                 if (!backend.castSelected || data.request !== backend.request

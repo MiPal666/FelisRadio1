@@ -28,3 +28,9 @@ The coordinator tests simulate fresh discovery, ordering, host replacement, fail
 Expected diagnostic ordering for experimental path:
 handoff.group_deferred → handoff.begin → stop.confirmed (if source was playing) → handoff.group_connect_after_stop → handoff.group_connected → load.confirmed → handoff.confirmed.
 No success claim until actual audio is audible on the expected members. If still failing, investigate whether disconnecting the source socket before target LOAD is necessary; that requires a separately designed reconnect rollback.
+
+## Experiment 2 – close source socket before LOAD
+
+Hardware test of experiment 1: Obývák (current group host) -> Music worked; the non-host path Music -> Ložnice -> Music did not pass. Exact failed leg and receiver state were not yet recorded. Merely deferring target connection was insufficient.
+
+Experiment 2 follows the successful manual sequence more closely: STOP confirmed -> connect group -> close old socket (bounded join) -> LOAD. On target failure after source disconnect, rollback resolves the previous audio UUID anew, verifies identity and restores playback only after target cleanup. Intentional detach is excluded from polling; cancellation cleans up without restarting audio and marks the closed selection disconnected for re-selection. No receiver changes or artificial delays. Expected additional diagnostic event: handoff.source_disconnected before load.begin.
