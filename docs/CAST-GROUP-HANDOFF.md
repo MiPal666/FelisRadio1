@@ -1,10 +1,10 @@
 # Experimental audio-to-group handoff
 
-Baseline: v1.0.1 (38bb2be). No release, receiver deployment or main change.
+Baseline: v1.0.1 (38bb2be). Experiments performed in a separate branch.
 
 Observed on real Cast Audio: STOP → select group → PLAY works without a deliberate delay; direct audio-to-group handoff depends on the current group host. The receiver E42F96DE has explicit audio release on SHUTDOWN (external receiver change). The released sender opened the target socket before the source receiver's platform-confirmed STOP.
 
-Experiment: for audio → group, selection reads discovery metadata only. The serialized commit stops the source, then resolves the group UUID afresh, validates identity, connects and LOADs the original AAC stream using E42F96DE. The now-idle source connection is retained until target playback is confirmed so rollback can reuse it. This intentionally does not yet test disconnecting the source socket before LOAD. No fixed addresses, group-wide STOPs, sleeps, receiver changes or forced relaunch retries.
+Experiment 1: for audio → group, selection reads discovery metadata only. The serialized commit stops the source, then resolves the group UUID afresh, validates identity, connects and LOADs the original AAC stream using E42F96DE. The now-idle source connection is retained until target playback is confirmed so rollback can reuse it. This intentionally does not yet test disconnecting the source socket before LOAD. No fixed addresses, group-wide STOPs, sleeps, receiver changes or forced relaunch retries.
 
 If target connection or LOAD fails, dispose target first, then restore the original stream if the source remains reachable and target cleanup is confirmed. An uncertain source STOP prevents target connection and is not reported as recovered. Cancellation prevents late LOAD/rollback. A previously idle selection stays idle.
 
@@ -31,6 +31,10 @@ No success claim until actual audio is audible on the expected members. If still
 
 ## Experiment 2 – close source socket before LOAD
 
-Hardware test of experiment 1: Obývák (current group host) -> Music worked; the non-host path Music -> Ložnice -> Music did not pass. Exact failed leg and receiver state were not yet recorded. Merely deferring target connection was insufficient.
+Hardware test of experiment 1: current group host -> group worked; the non-host path group -> individual -> group did not pass. Exact failed leg and receiver state were not yet recorded. Merely deferring target connection was insufficient.
 
 Experiment 2 follows the successful manual sequence more closely: STOP confirmed -> connect group -> close old socket (bounded join) -> LOAD. On target failure after source disconnect, rollback resolves the previous audio UUID anew, verifies identity and restores playback only after target cleanup. Intentional detach is excluded from polling; cancellation cleans up without restarting audio and marks the closed selection disconnected for re-selection. No receiver changes or artificial delays. Expected additional diagnostic event: handoff.source_disconnected before load.begin.
+
+## Result and release preparation
+
+Experiment 2 passed the reported practical non-host handoff test on Jolla Phone 2026. Targeted CI passed 38 coordinator and 26 receiver tests. Other hardware acceptance cases above remain a checklist, not a claim that every case was executed. Version 1.0.2 retains the deployed receiver with explicit audio release on SHUTDOWN and the experiment 2 sender implementation.

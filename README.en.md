@@ -4,7 +4,7 @@
 
 An unofficial player for the Czech [Radio 1](https://www.radio1.cz/) station,
 part of the Felis app family. Developed and tested on Jolla Phone 2026 (aarch64).
-Version: **1.0.1** (RPM **1.0.1-1**). Original features were verified
+Version: **1.0.2** (RPM **1.0.2-1**). Original features were verified
 on Jolla Phone 2026 in the preceding build 0.1.0-22.
 
 ## Features
@@ -44,10 +44,10 @@ network data, including mobile data; the application does not impose a data limi
 Volume follows the selected output and changes only by dragging the slider,
 not by tapping its track.
 
-**Known limitation:** Direct handoff of active playback from an individual Cast
-to an audio group may fail during custom receiver launch. Verified workaround:
-press Stop, wait approximately five seconds, select the group and press Play.
-The root cause remains open for a separate receiver audit.
+Since version 1.0.2, individual-to-group handoff ends the source receiver
+and closes its connection before loading the stream on the group. If handoff
+fails, the application attempts to restore the previous output when target
+playback can be safely stopped. The fast custom receiver remains in use.
 
 ## Build and install
 

@@ -4,7 +4,7 @@
 
 Neoficiální přehrávač českého [Radia 1](https://www.radio1.cz/) pro Sailfish OS.
 Součást rodiny aplikací Felis. Vyvíjeno a testováno na Jolla Phone 2026 (aarch64).
-Verze: **1.0.1** (RPM **1.0.1-1**). Původní funkce byly ověřeny
+Verze: **1.0.2** (RPM **1.0.2-1**). Původní funkce byly ověřeny
 na Jolla Phone 2026 v předchozím buildu 0.1.0-22.
 
 <img src="qml/images/felisradio1.png" alt="Felis Radio 1" width="200">
@@ -49,10 +49,16 @@ spotřebovávají mobilní data; aplikace automaticky neomezuje jejich použití
 Hlasitost se synchronizuje podle zvoleného výstupu; mění se pouze tažením
 posuvníku, nikoli klepnutím na stupnici.
 
-**Známé omezení:** Přímé předání aktivního vysílání ze samostatného Castu
-na audio skupinu může selhat při spuštění vlastního receiveru. Ověřený postup:
-Stop, vyčkat přibližně pět sekund, vybrat skupinu a stisknout Přehrát.
-Příčina zůstává otevřená pro samostatný audit receiveru.
+Od verze 1.0.2 přechod ze samostatného Castu na audio skupinu ukončuje
+původní receiver a uzavírá jeho spojení před spuštěním streamu na skupině.
+Při neúspěšném přechodu se aplikace pokusí obnovit původní výstup, pokud lze
+bezpečně ukončit cílové přehrávání. Vlastní rychlý receiver zůstává zachován.
+
+## Install via Harpoon
+
+Open [Harpoon](https://github.com/JuhaniLehtimaeki/Harpoon), choose **Scan QR code** and scan the code below to add the application and receive future updates from GitHub Releases. Alternatively, add the [repository URL](https://github.com/MiPal666/FelisRadio1) manually.
+
+<img src="docs/harpoon-qr.svg" alt="Harpoon QR code for FelisRadio1" width="222">
 
 ## Instalace a sestavení
 
