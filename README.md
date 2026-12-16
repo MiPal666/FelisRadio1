@@ -54,6 +54,12 @@ na audio skupinu může selhat při spuštění vlastního receiveru. Ověřený
 Stop, vyčkat přibližně pět sekund, vybrat skupinu a stisknout Přehrát.
 Příčina zůstává otevřená pro samostatný audit receiveru.
 
+## Install via Harpoon
+
+Open [Harpoon](https://github.com/JuhaniLehtimaeki/Harpoon), choose **Scan QR code** and scan the code below to add the application and receive future updates from GitHub Releases. Alternatively, add the [repository URL](https://github.com/MiPal666/FelisRadio1) manually.
+
+<img src="docs/harpoon-qr.svg" alt="Harpoon QR code for FelisRadio1" width="222">
+
 ## Instalace a sestavení
 
 Nainstaluj odpovídající aarch64 RPM standardním způsobem v Sailfish OS.
