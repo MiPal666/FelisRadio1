@@ -102,6 +102,9 @@ class Discovery:
     def refresh(self):
         self.callback([], False)
 
+    def describe(self, device_id):
+        return self.receivers[device_id].cast_info
+
     def resolve(self, device_id):
         return self.receivers[device_id]
 
@@ -261,6 +264,106 @@ class CastTests(unittest.TestCase):
         self.select('b', 2, paused=True)
         self.assertEqual([(e[0], e[1]) for e in self.events], [('A', 'stop'), ('B', 'launch'), ('B', 'load')])
         self.assertTrue(self.a.closed)
+
+    def prepare_group(self):
+        self.manager.defer_group_handoff=True
+        self.b.cast_info.cast_type='group'
+        self.select()
+        self.events.clear()
+        original=self.manager.discovery.resolve
+        def resolve(device_id):
+            self.events.append((device_id,'resolve'))
+            return original(device_id)
+        self.manager.discovery.resolve=Mock(side_effect=resolve)
+
+    def test_individual_to_group_defers_connection_until_source_stop(self):
+        self.prepare_group()
+        self.manager.select('b',SONG,2)
+        self.until(lambda:self.received('cast_candidate',2))
+        self.manager.discovery.resolve.assert_not_called()
+        self.assertEqual(self.events,[])
+        self.manager.commit(2,0,False,True,7)
+        self.until(lambda:self.received('output_selected',2))
+        self.assertEqual([e[:2] for e in self.events],[('A','stop'),('b','resolve'),('B','load')])
+        self.assertTrue(self.a.closed)
+        self.assertIs(self.manager.output.cast,self.b)
+
+    def test_group_uses_fresh_discovery_after_host_change(self):
+        self.prepare_group()
+        self.manager.select('b',SONG,2)
+        self.until(lambda:self.received('cast_candidate',2))
+        replacement=Receiver('B',self.events,'group')
+        self.manager.discovery.receivers['b']=replacement
+        self.manager.commit(2,0,False,True,7)
+        self.until(lambda:self.received('output_selected',2))
+        self.assertIs(self.manager.output.cast,replacement)
+        self.assertIsNone(self.b.media_controller.status.media_session_id)
+
+    def test_uncertain_source_stop_prevents_group_connection(self):
+        self.prepare_group()
+        self.a.media_controller.fail_stop=True
+        self.select('b',2)
+        self.manager.discovery.resolve.assert_not_called()
+        self.assertFalse(self.received('output_error',2)[-1]['recovered'])
+
+    def test_group_resolve_failure_recovers_source_without_target_load(self):
+        self.prepare_group()
+        self.manager.discovery.resolve.side_effect=RuntimeError('group gone')
+        self.select('b',2)
+        self.assertTrue(self.received('output_error',2)[-1]['recovered'])
+        self.assertIs(self.manager.output.cast,self.a)
+        self.assertEqual([e[:2] for e in self.events],[('A','stop'),('A','load')])
+
+    def test_group_load_failure_stops_target_before_source_rollback(self):
+        self.prepare_group()
+        self.b.media_controller.fail_load=True
+        self.b.media_controller.status.media_session_id=9
+        self.select('b',2)
+        self.assertTrue(self.received('output_error',2)[-1]['recovered'])
+        self.assertEqual([e[:2] for e in self.events],
+                         [('A','stop'),('b','resolve'),('B','load'),('B','stop'),('A','load')])
+
+    def test_group_cleanup_failure_does_not_restart_source(self):
+        self.prepare_group()
+        self.b.media_controller.fail_load=True
+        self.b.media_controller.status.media_session_id=9
+        self.b.media_controller.fail_stop=True
+        self.select('b',2)
+        self.assertFalse(self.received('output_error',2)[-1]['recovered'])
+        self.assertFalse(any(e[:2]==('A','load') for e in self.events))
+
+    def test_stop_cancels_deferred_group_before_commit(self):
+        self.prepare_group()
+        self.manager.select('b',SONG,2)
+        self.until(lambda:self.received('cast_candidate',2))
+        self.manager.stop();self.flush()
+        self.manager.commit(2,0,False,True,7);self.flush()
+        self.manager.discovery.resolve.assert_not_called()
+        self.assertFalse(self.received('output_selected',2))
+        self.assertFalse(any(e[:2]==('B','load') for e in self.events))
+
+    def test_stop_during_deferred_group_resolution_never_loads_or_rolls_back(self):
+        self.prepare_group()
+        entered,release=Event(),Event();self.gates.append(release)
+        def resolve(device_id):
+            entered.set();release.wait(2)
+            return self.b
+        self.manager.discovery.resolve.side_effect=resolve
+        self.manager.select('b',SONG,2)
+        self.until(lambda:self.received('cast_candidate',2))
+        self.manager.commit(2,0,False,True,7)
+        self.assertTrue(entered.wait(1))
+        self.manager.stop();release.set();self.flush()
+        self.assertFalse(self.received('output_selected',2))
+        self.assertTrue(self.b.closed)
+        self.assertFalse(any(e[1]=='load' for e in self.events))
+
+    def test_idle_individual_to_group_does_not_load(self):
+        self.prepare_group()
+        self.manager.stop();self.flush();self.events.clear()
+        self.select('b',2,active=False)
+        self.assertTrue(self.received('output_selected',2))
+        self.assertFalse(any(e[1]=='load' for e in self.events))
 
     def test_failed_target_load_stops_target_before_source_recovery(self):
         self.select()

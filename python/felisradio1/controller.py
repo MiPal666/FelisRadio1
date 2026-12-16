@@ -30,7 +30,8 @@ def manager():
     if _cast is None:
         _cast = CastManager(_send, radio_stream, None, stream_cache_seconds=0,
                             output_factory=RadioCastOutput, network_epoch=_network_epoch,
-                            discovery_enabled=_wifi_available is not False)
+                            discovery_enabled=_wifi_available is not False,
+                            defer_group_handoff=True)
     return _cast
 
 

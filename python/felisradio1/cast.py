@@ -21,7 +21,7 @@ def receiver_volume(status):
 
 
 class CastManager:
-    def __init__(self, send, resolve, fallback, discovery_factory=CastDiscovery, output_factory=CastOutput, stream_cache_seconds=120, network_epoch=0, discovery_enabled=True):
+    def __init__(self, send, resolve, fallback, discovery_factory=CastDiscovery, output_factory=CastOutput, stream_cache_seconds=120, network_epoch=0, discovery_enabled=True, defer_group_handoff=False):
         self.stream_cache_seconds=stream_cache_seconds
         self.send=send;self.resolve=resolve;self.fallback=fallback;self.output_factory=output_factory
         self.lock=RLock();self.io=ThreadPoolExecutor(max_workers=1,thread_name_prefix='felisradio1-cast')
@@ -31,6 +31,7 @@ class CastManager:
         self._bridge_status=None;self._bridge_logged=0
         self.discovery_factory=discovery_factory;self.network_epoch=network_epoch
         self.discovery_enabled=discovery_enabled;self.discovery=None
+        self.defer_group_handoff=defer_group_handoff
         self._start_discovery()
         Thread(target=self._poll,name='felisradio1-cast-poll',daemon=True).start()
 
@@ -132,6 +133,7 @@ class CastManager:
         revision,cancel=self._new()
         with self.lock:
             previous=self.stage;self.stage=None;self.switch_request=request
+            source=self.output
         if previous:self._thread(lambda:self._dispose(previous['output']))
         def work():
             target=None
@@ -139,18 +141,30 @@ class CastManager:
                 record('select.connect')
                 with self.lock:discovery=self.discovery
                 if discovery is None:raise RuntimeError('Cast discovery unavailable')
-                raw=discovery.resolve(device_id)
-                target=self.output_factory(raw,self.fallback)
-                raw.wait(timeout=10)
-                target.media_controller.check_connection()
-                record('select.connected')
+                deferred=False
+                if (self.defer_group_handoff and source is not None
+                        and source.cast_info.cast_type=='audio'):
+                    info=discovery.describe(device_id)
+                    deferred=info.cast_type=='group'
+                if deferred:
+                    # Do not open the group's socket while the individual app
+                    # still owns its audio pipeline. Resolve UUID again later.
+                    record('handoff.group_deferred')
+                else:
+                    raw=discovery.resolve(device_id)
+                    target=self.output_factory(raw,self.fallback)
+                    raw.wait(timeout=10)
+                    target.media_controller.check_connection()
+                    info=raw.cast_info
+                    record('select.connected')
                 record('stream.begin')
                 stream=self._stream(song['videoId'],lambda:not self._current(revision,cancel)) if song.get('videoId') else None
                 record('stream.ready')
                 with self.lock:
                     if not self._current(revision,cancel):raise PreparationCancelled()
                     self.stage=dict(output=target,stream=stream,song=dict(song),device_id=device_id,
-                                    name=display_device_name(raw.cast_info.friendly_name or 'Cast') or 'Cast',revision=revision,cancel=cancel,request=request)
+                                    name=display_device_name(info.friendly_name or 'Cast') or 'Cast',revision=revision,cancel=cancel,request=request,
+                                    deferred=deferred)
                     target=None
                 record('select.prepared')
                 self._emit('cast_candidate',dict(request=request))
@@ -162,6 +176,31 @@ class CastManager:
                     self._emit('output_error',dict(request=request,recovered=True))
             finally:self._dispose(target)
         self._thread(work)
+
+    def _connect_group_after_stop(self, device_id, current):
+        """Resolve the current group host only after the source STOP barrier."""
+        raw=target=None
+        try:
+            if not current():raise PreparationCancelled()
+            with self.lock:discovery=self.discovery
+            if discovery is None:raise RuntimeError('Cast discovery unavailable')
+            record('handoff.group_connect_after_stop')
+            raw=discovery.resolve(device_id)
+            if not current():raise PreparationCancelled()
+            if raw.cast_info.cast_type!='group' or str(raw.cast_info.uuid)!=device_id:
+                raise RuntimeError('Cast group identity changed')
+            target=self.output_factory(raw,self.fallback)
+            raw.wait(timeout=10)
+            target.media_controller.check_connection()
+            if not current():raise PreparationCancelled()
+            record('handoff.group_connected')
+            return target
+        except Exception:
+            if target is not None:self._dispose(target)
+            elif raw is not None:
+                try:raw.disconnect(timeout=1)
+                except Exception:pass
+            raise
 
     @staticmethod
     def _load(output, stream, song, position, paused, cancelled):
@@ -179,13 +218,22 @@ class CastManager:
             self.stage=None
             old=self.output;old_stream=(self.url,self.mime);old_song=dict(self.song)
         def work():
-            target=stage['output'];touched=False;old_stopped=False
+            target=stage['output'];touched=False;old_stopped=False;old_stop_attempted=False
+            deferred=stage.get('deferred',False)
             record('handoff.begin')
             current=lambda:self._current(stage['revision'],stage['cancel'])
             try:
                 if not current():raise PreparationCancelled()
                 if old is not None and not self.lost:
+                    old_stop_attempted=True
                     old.media_controller.stop();old_stopped=True
+                if not current():raise PreparationCancelled()
+                if deferred:
+                    # Keep the now-idle source socket only for rollback; no
+                    # target connection was opened during selection.
+                    target=self._connect_group_after_stop(stage['device_id'],current)
+                    stage['output']=target
+                    stage['name']=display_device_name(target.cast_info.friendly_name or 'Cast') or 'Cast'
                 # Stop the group before launching a former member independently.
                 if old is not None and old.cast_info.cast_type=='group' and target.cast_info.cast_type=='audio':
                     target.media_controller.start_receiver(cancelled=lambda:not current())
@@ -207,13 +255,21 @@ class CastManager:
                     playRequest=play_request,position=position,paused=paused))
             except Exception as error:
                 record_failure('handoff.failed', error, cancelled=not current())
-                target_stopped=self._dispose(target,touched)
+                target_stopped=target is None or self._dispose(target,touched)
                 target=None
                 recovered=not old_stopped and target_stopped and not self.lost
-                if current() and target_stopped and old_stopped and old_stream[0] and active:
-                    try:
-                        self._load(old,old_stream,old_song,position,paused,lambda:not current());recovered=True
-                    except Exception:pass
+                if deferred and old_stop_attempted and not old_stopped:
+                    # A failed STOP may have partially terminated the source.
+                    # Never claim recovery or start the group on uncertain STOP.
+                    recovered=False
+                if current() and target_stopped and old_stopped:
+                    if deferred and not active and not self._output_lost(old):
+                        recovered=True  # Previous output remains selected and idle.
+                    elif old_stream[0] and active and (not deferred or not self._output_lost(old)):
+                        try:
+                            self._load(old,old_stream,old_song,position,paused,lambda:not current());recovered=True
+                            if deferred:record('handoff.group_rollback_confirmed')
+                        except Exception:pass
                 if current():
                     with self.lock:self.switch_request=None
                     self._emit('output_error',dict(request=request,recovered=recovered))

@@ -74,15 +74,24 @@ class CastDiscovery:
         except Exception as error:
             record_failure('discovery.network_snapshot_failed',error,discovery_id=id(self))
 
+    def _find_info_locked(self, device_id):
+        if self.stopped.is_set() or self.browser is None:
+            raise RuntimeError("Vyhledávání Cast zařízení není dostupné.")
+        info = next((x for x in devices_snapshot(self.browser)
+                     if str(x.uuid) == device_id and x.cast_type in ("audio", "group")), None)
+        if info is None:
+            raise RuntimeError("Vybrané Cast zařízení už není dostupné. Obnov seznam zařízení.")
+        return info
+
+    def describe(self, device_id):
+        """Discovery metadata only; do not establish a Cast connection."""
+        with self.lock:
+            return self._find_info_locked(device_id)
+
     def resolve(self, device_id):
         import pychromecast
         with self.lock:
-            if self.stopped.is_set() or self.browser is None:
-                raise RuntimeError("Vyhledávání Cast zařízení není dostupné.")
-            infos = devices_snapshot(self.browser)
-            info = next((x for x in infos if str(x.uuid) == device_id and x.cast_type in ("audio", "group")), None)
-            if info is None:
-                raise RuntimeError("Vybrané Cast zařízení už není dostupné. Obnov seznam zařízení.")
+            info = self._find_info_locked(device_id)
             return pychromecast.get_chromecast_from_cast_info(info, self.browser.zc, tries=1, retry_wait=1, timeout=10)
 
     def _notify(self, rows, scanning, error=""):
